@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Website Builder & Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <style>
+        body {
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: white;
+            font-family: 'Inter', sans-serif;
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        .traffic-dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
+        
+        /* Chat Bubble Styles */
+        .chat-bubble { max-width: 85%; padding: 12px; border-radius: 12px; margin-bottom: 10px; word-wrap: break-word; }
+        .user-bubble { background-color: #2563eb; color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .ai-bubble { background-color: #334155; color: #e2e8f0; align-self: flex-start; border-bottom-left-radius: 2px; }
+        .ai-bubble pre { background: #1e293b; padding: 10px; border-radius: 6px; overflow-x: auto; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <div id="settingsModal" class="fixed inset-0 bg-black bg-opacity-70 z-50 hidden flex items-center justify-center">
+        <div class="bg-slate-800 p-6 rounded-lg w-11/12 max-w-md shadow-2xl border border-slate-700">
+            <h2 class="text-xl font-bold mb-4 text-white"><i class="fas fa-cog mr-2"></i>Settings</h2>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-slate-400 mb-1">API URL</label>
+                <input type="text" id="inputApiUrl" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-white text-sm" value="https://openrouter.ai/api/v1/chat/completions">
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-slate-400 mb-1">API Key</label>
+                <input type="password" id="inputApiKey" placeholder="sk-or-..." class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-white text-sm">
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-slate-400 mb-1">Model ID</label>
+                <input type="text" id="inputModelId" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-white text-sm" value="deepseek/deepseek-r1:free">
+            </div>
+            <div class="flex justify-end gap-2">
+                <button onclick="toggleSettings()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+                <button onclick="saveSettings()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-sm font-bold">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex flex-1 overflow-hidden">
+        
+        <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col hidden md:flex">
+            <div class="p-4">
+                <button onclick="resetChat()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 px-4 rounded flex items-center justify-center gap-2">
+                    <i class="fas fa-plus"></i> New Project
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto px-4" id="projectList">
+                <div class="text-xs text-slate-500 uppercase font-semibold mb-2">History</div>
+                <div class="text-slate-600 text-sm italic">No saved projects</div>
+            </div>
+            <div class="p-4 border-t border-slate-800">
+                <button onclick="toggleSettings()" class="flex items-center text-slate-400 hover:text-white transition w-full">
+                    <i class="fas fa-cog text-lg mr-3"></i> Settings
+                </button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-w-0 bg-slate-900">
+            
+            <header class="h-14 bg-slate-800 border-b border-slate-700 flex items-center justify-between px-4 shrink-0">
+                <div class="flex items-center gap-4">
+                    <button class="md:hidden text-slate-400" onclick="alert('Use Desktop for Sidebar')"><i class="fas fa-bars"></i></button>
+                    <div class="flex items-center">
+                        <div class="traffic-dot bg-red-500"></div>
+                        <div class="traffic-dot bg-yellow-500"></div>
+                        <div class="traffic-dot bg-green-500"></div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 rounded-lg p-1 flex">
+                    <button id="btnPreview" onclick="setView('preview')" class="px-3 py-1 rounded text-sm font-medium bg-slate-700 text-white shadow">Preview</button>
+                    <button id="btnCode" onclick="setView('code')" class="px-3 py-1 rounded text-sm font-medium text-slate-400 hover:text-white">Code</button>
+                    <button id="btnChat" onclick="setView('chat')" class="px-3 py-1 rounded text-sm font-medium text-slate-400 hover:text-white"><i class="fas fa-comments mr-1"></i> Chat</button>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <button onclick="copyCode()" class="text-slate-400 hover:text-green-400 transition" title="Copy Code"><i class="fas fa-copy"></i></button>
+                    <button onclick="downloadCode()" class="text-slate-400 hover:text-blue-400 transition" title="Download"><i class="fas fa-download"></i></button>
+                </div>
+            </header>
+
+            <div class="flex-1 relative overflow-hidden bg-slate-950">
+                
+                <div id="viewPreview" class="absolute inset-0 w-full h-full bg-white">
+                    <iframe id="previewFrame" class="w-full h-full border-none"></iframe>
+                    <div id="previewPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-900 bg-slate-100">
+                        <i class="fas fa-laptop-code text-4xl mb-4 text-slate-400"></i>
+                        <p class="text-lg font-semibold">Builder Mode</p>
+                        <p class="text-sm text-slate-500">Describe website to build.</p>
+                    </div>
+                </div>
+
+                <div id="viewCode" class="absolute inset-0 w-full h-full hidden overflow-auto p-4 bg-[#1e1e1e] text-green-400 font-mono text-sm">
+                    <pre><code id="codeDisplay">// Generated HTML will appear here...</code></pre>
+                </div>
+
+                <div id="viewChat" class="absolute inset-0 w-full h-full hidden overflow-y-auto p-4 bg-slate-900 flex flex-col">
+                    <div class="flex-1 flex flex-col gap-4 p-2" id="chatContainer">
+                        <div class="ai-bubble chat-bubble">
+                            Hello! I am your AI Developer.
+                            <br>• Switch to <b>Preview</b> to build websites.
+                            <br>• Stay here to <b>Chat</b>, ask questions, or debug code.
+                        </div>
+                    </div>
+                </div>
+
+                <div id="loader" class="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-20">
+                    <div class="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-500"></div>
+                </div>
+            </div>
+
+            <footer class="bg-slate-800 p-4 border-t border-slate-700 shrink-0">
+                <input type="file" id="fileUpload" class="hidden" multiple onchange="handleFileUpload(event)">
+                <input type="file" id="cameraUpload" class="hidden" accept="image/*" capture="environment" onchange="handleFileUpload(event)">
+                <div id="fileStatus" class="text-xs text-blue-400 mb-2 font-mono hidden"></div>
+
+                <div class="flex gap-2 mb-2">
+                    <button onclick="document.getElementById('fileUpload').click()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded text-sm"><i class="fas fa-paperclip"></i> Files</button>
+                    <button onclick="document.getElementById('cameraUpload').click()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded text-sm"><i class="fas fa-camera"></i> Camera</button>
+                    <span id="modeIndicator" class="ml-auto text-xs font-bold text-blue-400 uppercase self-center">Mode: Builder</span>
+                </div>
+
+                <div class="relative max-w-4xl mx-auto flex gap-2">
+                    <textarea 
+                        id="userPrompt" 
+                        class="w-full bg-slate-900 text-white rounded-lg pl-4 pr-4 py-3 border border-slate-700 focus:outline-none focus:border-blue-500 resize-none h-12" 
+                        placeholder="Type here..."
+                    ></textarea>
+                    <button onclick="handleGenerate()" class="bg-blue-600 hover:bg-blue-500 text-white rounded-lg px-6 font-bold transition flex-shrink-0">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </footer>
+        </main>
+    </div>
+
+    <script>
+        // --- CONSTANTS ---
+        // 1. Strict Builder Prompt
+        const SYSTEM_PROMPT_BUILDER = "You are a web developer. Output ONLY raw HTML code (including CSS in <style> tags if needed). Do NOT write markdown blocks (```html). Do NOT write explanations. Just the raw HTML code.";
+        // 2. Chat Prompt
+        const SYSTEM_PROMPT_CHAT = "You are a helpful AI software engineer. You are assisting a user who is building a website using this tool. You can explain code, answer questions, or help with ideas. You have access to the current code the user has built.";
+        
+        const DEFAULT_API_URL = "[https://openrouter.ai/api/v1/chat/completions](https://openrouter.ai/api/v1/chat/completions)";
+        const DEFAULT_MODEL = "deepseek/deepseek-r1:free";
+
+        // --- STATE ---
+        let currentHtml = "";
+        let uploadedText = ""; 
+        let currentMode = "preview"; // 'preview' (Builder) or 'chat' (Chat)
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadSettings();
+            loadHistory();
+            setView('preview');
+        });
+
+        // --- UI LOGIC ---
+        function setView(view) {
+            currentMode = view; // Update state
+
+            const previewPane = document.getElementById('viewPreview');
+            const codePane = document.getElementById('viewCode');
+            const chatPane = document.getElementById('viewChat');
+
+            const btnPreview = document.getElementById('btnPreview');
+            const btnCode = document.getElementById('btnCode');
+            const btnChat = document.getElementById('btnChat');
+
+            // Reset Buttons
+            [btnPreview, btnCode, btnChat].forEach(btn => 
+                btn.className = "px-3 py-1 rounded text-sm font-medium text-slate-400 hover:text-white"
+            );
+
+            // Hide All Panes
+            previewPane.classList.add('hidden');
+            codePane.classList.add('hidden');
+            chatPane.classList.add('hidden');
+
+            // Show Selected Pane & Highlight Button
+            if (view === 'preview') {
+                previewPane.classList.remove('hidden');
+                btnPreview.className = "px-3 py-1 rounded text-sm font-medium bg-slate-700 text-white shadow";
+                document.getElementById('modeIndicator').textContent = "Mode: Website Builder";
+            } else if (view === 'code') {
+                codePane.classList.remove('hidden');
+                btnCode.className = "px-3 py-1 rounded text-sm font-medium bg-slate-700 text-white shadow";
+                document.getElementById('codeDisplay').textContent = currentHtml || "// No code generated yet.";
+                document.getElementById('modeIndicator').textContent = "Mode: Code View";
+            } else if (view === 'chat') {
+                chatPane.classList.remove('hidden');
+                btnChat.className = "px-3 py-1 rounded text-sm font-medium bg-slate-700 text-white shadow";
+                document.getElementById('modeIndicator').textContent = "Mode: AI Chat";
+            }
+        }
+
+        // --- CORE LOGIC ROUTER ---
+        async function handleGenerate() {
+            // Determine if we are building or chatting based on the active view
+            if (currentMode === 'chat') {
+                await sendChatMessage();
+            } else {
+                await generateWebsite();
+            }
+        }
+
+        // --- GENERATE WEBSITE (Builder Mode) ---
+        async function generateWebsite() {
+            const promptInput = document.getElementById('userPrompt');
+            const promptText = promptInput.value.trim();
+            const apiKey = document.getElementById('inputApiKey').value;
+            const apiUrl = document.getElementById('inputApiUrl').value || DEFAULT_API_URL;
+            const modelId = document.getElementById('inputModelId').value || DEFAULT_MODEL;
+
+            if (!promptText && !uploadedText) return;
+            if (!apiKey) { document.getElementById('settingsModal').classList.remove('hidden'); return alert("Enter API Key first."); }
+
+            document.getElementById('loader').classList.remove('hidden');
+            
+            try {
+                const finalPrompt = promptText + (uploadedText ? "\n\nUploaded Content:\n" + uploadedText : "");
+                const messages = [
+                    { role: "system", content: SYSTEM_PROMPT_BUILDER },
+                    { role: "user", content: `Current Code: ${currentHtml || 'None'}. \n\n User Request: ${finalPrompt}` }
+                ];
+
+                const response = await fetch(apiUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}`, "HTTP-Referer": window.location.href, "X-Title": "AI Website Builder" },
+                    body: JSON.stringify({ model: modelId, messages: messages })
+                });
+
+                const responseText = await response.text();
+                if (!response.ok) throw new Error(responseText);
+
+                const json = JSON.parse(responseText);
+                let content = json.choices[0].message.content.replace(/^```html/i, '').replace(/^```/, '').replace(/```$/, '');
+                
+                currentHtml = content;
+                document.getElementById('previewFrame').srcdoc = currentHtml;
+                document.getElementById('previewPlaceholder').classList.add('hidden');
+                
+                saveToHistory(promptText || "Update", "builder");
+                
+                // Clear inputs
+                uploadedText = "";
+                document.getElementById('fileStatus').classList.add('hidden');
+                promptInput.value = "";
+
+            } catch (error) {
+                alert("Error: " + error.message);
+            } finally {
+                document.getElementById('loader').classList.add('hidden');
+            }
+        }
+
+        // --- CHAT WITH AI (Chat Mode) ---
+        async function sendChatMessage() {
+            const promptInput = document.getElementById('userPrompt');
+            const promptText = promptInput.value.trim();
+            const apiKey = document.getElementById('inputApiKey').value;
+            const chatContainer = document.getElementById('chatContainer');
+            const modelId = document.getElementById('inputModelId').value || DEFAULT_MODEL;
+
+            if (!promptText) return;
+
+            // Add User Bubble
+            chatContainer.innerHTML += `<div class="user-bubble chat-bubble">${promptText}</div>`;
+            promptInput.value = "";
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            try {
+                const messages = [
+                    { role: "system", content: SYSTEM_PROMPT_CHAT },
+                    { role: "user", content: `Context (Current Code): \n\`\`\`html\n${currentHtml}\n\`\`\`\n\nUser Question: ${promptText}` }
+                ];
+
+                const response = await fetch(document.getElementById('inputApiUrl').value, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}`, "HTTP-Referer": window.location.href, "X-Title": "AI Chat" },
+                    body: JSON.stringify({ model: modelId, messages: messages })
+                });
+
+                const json = await response.json();
+                const reply = json.choices[0].message.content;
+
+                // Render Markdown using 'marked' library
+                chatContainer.innerHTML += `<div class="ai-bubble chat-bubble">${marked.parse(reply)}</div>`;
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            } catch (error) {
+                chatContainer.innerHTML += `<div class="ai-bubble chat-bubble text-red-400">Error: ${error.message}</div>`;
+            }
+        }
+
+        // --- HISTORY & UTILS ---
+        function saveToHistory(prompt, type) {
+            let history = JSON.parse(localStorage.getItem('ai_builder_history') || "[]");
+            history.unshift({ date: new Date().toLocaleTimeString(), prompt: prompt, code: currentHtml, type: type });
+            if(history.length > 15) history.pop();
+            localStorage.setItem('ai_builder_history', JSON.stringify(history));
+            loadHistory();
+        }
+
+        function loadHistory() {
+            const list = document.getElementById('projectList');
+            const history = JSON.parse(localStorage.getItem('ai_builder_history') || "[]");
+            if (history.length === 0) { list.innerHTML = '<div class="text-slate-600 text-sm italic mt-2">No saved projects</div>'; return; }
+            
+            let html = '<div class="text-xs text-slate-500 uppercase font-semibold mb-2 mt-4">History</div>';
+            history.forEach((item, index) => {
+                const icon = item.type === 'chat' ? '<i class="fas fa-comment"></i>' : '<i class="fas fa-code"></i>';
+                html += `<div onclick="loadProject(${index})" class="bg-slate-800 p-2 rounded mb-2 border border-slate-700 text-xs text-slate-300 cursor-pointer hover:bg-slate-700 truncate">
+                        <span class="text-blue-400 font-bold mr-1">[${item.date}]</span> ${icon} ${item.prompt}
+                    </div>`;
+            });
+            list.innerHTML = html;
+        }
+
+        function loadProject(index) {
+            if(!confirm("Load this project?")) return;
+            const history = JSON.parse(localStorage.getItem('ai_builder_history'));
+            currentHtml = history[index].code;
+            if(currentHtml) {
+                document.getElementById('previewFrame').srcdoc = currentHtml;
+                document.getElementById('previewPlaceholder').classList.add('hidden');
+                setView('preview'); 
+            }
+        }
+
+        function handleFileUpload(event) {
+            const files = event.target.files;
+            for (let file of files) {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    uploadedText += `\n\n[FILE: ${file.name}]\n${reader.result}`;
+                    document.getElementById('fileStatus').classList.remove('hidden');
+                    document.getElementById('fileStatus').innerHTML += `<span><i class="fas fa-file"></i> ${file.name}</span> `;
+                };
+                reader.readAsText(file);
+            }
+        }
+
+        function downloadCode() {
+            const blob = new Blob([currentHtml], {type: "text/html"});
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "index.html";
+            a.click();
+        }
+        function copyCode() { navigator.clipboard.writeText(currentHtml); alert("Copied!"); }
+        function toggleSettings() { document.getElementById('settingsModal').classList.toggle('hidden'); }
+        function saveSettings() {
+            localStorage.setItem('ai_builder_api_url', document.getElementById('inputApiUrl').value);
+            localStorage.setItem('ai_builder_api_key', document.getElementById('inputApiKey').value);
+            localStorage.setItem('ai_builder_model', document.getElementById('inputModelId').value);
+            toggleSettings();
+        }
+        function loadSettings() {
+            const k = localStorage.getItem('ai_builder_api_key');
+            if(k) document.getElementById('inputApiKey').value = k;
+            else toggleSettings();
+        }
+        function resetChat() { if(confirm("Clear All?")) location.reload(); }
+    </script>
+</body>
+</html>
+
